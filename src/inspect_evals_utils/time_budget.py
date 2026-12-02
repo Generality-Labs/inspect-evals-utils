@@ -1,8 +1,9 @@
 """Run a program in the sandbox with a time budget, and say whether it overran.
 
 ``sandbox().exec(timeout=...)`` raises the same ``TimeoutError`` for a program
-that ran too long and for a sandbox that stopped answering
-(inspect_ai#5894), so a scorer cannot use it to score an overrun as a fail.
+that ran too long and for a sandbox that stopped answering (inspect_ai#5894),
+unless the provider sets the ``reason`` that inspect_ai 0.3.294 added, so a
+scorer cannot rely on it to score an overrun as a fail.
 ``exec_with_time_budget`` keeps the two apart: the deadline is enforced and
 reported from inside the sandbox, and anything the sandbox call raises still
 raises.
@@ -101,9 +102,17 @@ async def exec_with_time_budget(
     whose time limit is not part of the task, such as compiling, should use
     plain ``exec(timeout=...)`` and let its ``TimeoutError`` raise.
 
+    inspect_ai 0.3.294 added ``SandboxTimeoutError.reason`` (inspect_ai#6308),
+    which tells the two apart on providers that set it. This helper does not
+    use it, so it gives the same answer on providers that leave it ``None``,
+    as Kubernetes does today.
+
     The sandbox image needs a POSIX ``sh`` with ``sleep``, ``kill`` and
     ``date``. A program that starts children is killed together with them where
-    the image also has ``setsid``.
+    the image also has ``setsid``. Without ``setsid`` only the program is
+    killed, and a child that keeps its stdout or stderr open holds the sandbox
+    call open too, so an overrun raises ``TimeoutError`` once ``STALL_MARGIN``
+    has passed, not an overrun result.
 
     Args:
         cmd: Command and arguments, passed to the program unchanged.
@@ -125,7 +134,10 @@ async def exec_with_time_budget(
         TimeoutError: The sandbox call was still running ``STALL_MARGIN`` seconds
             past the budget, so the sandbox stalled.
         RuntimeError: The sandbox returned without the wrapper's report, so
-            nothing is known about the program. The image may lack a shell.
+            nothing is known about the program. The image may lack a shell, or
+            the provider dropped the end of stderr, as the Kubernetes provider
+            sometimes does (inspect_k8s_sandbox#23). The sample errors and
+            ``--retry-on-error`` can repeat it.
         Exception: Whatever else the sandbox call raises.
     """
     if budget < 1:

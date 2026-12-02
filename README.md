@@ -23,6 +23,7 @@ uv add "inspect-evals-utils[huggingface]"
 - `inspect_evals_utils.metadata`: `load_eval_version`, which reads the `version` field of the `eval.yaml` beside a task module. Call it as `load_eval_version(__file__)`.
 - `inspect_evals_utils.prompts`: `Prompt`, a dataclass recording a prompt with its provenance.
 - `inspect_evals_utils.shuffle`: `shuffle_and_seed`.
+- `inspect_evals_utils.time_budget`: `exec_with_time_budget` and `TimeBudgetResult`. It runs a command in the sandbox with a time budget and says whether the program overran, so a scorer can score an overrun as a fail while a stalled sandbox still raises. It needs a POSIX `sh` with `sleep`, `kill` and `date` in the image.
 - `inspect_evals_utils.cache`: `cache_path()` and `INSPECT_EVALS_CACHE_PATH`.
 
 The most-used names are also importable from the top level, for example `from inspect_evals_utils import create_stable_id`. The Hugging Face module is not, so the base package imports without the extra.

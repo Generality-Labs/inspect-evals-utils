@@ -27,6 +27,7 @@ from inspect_evals_utils.scorers import (
     verdict_instruction,
 )
 from inspect_evals_utils.shuffle import shuffle_and_seed
+from inspect_evals_utils.time_budget import TimeBudgetResult, exec_with_time_budget
 
 # The version is set once, in pyproject.toml; this reads it back from the
 # installed package metadata.
@@ -46,11 +47,13 @@ __all__ = [
     "GraderFailureMode",
     "KnownBrokenSampleError",
     "Prompt",
+    "TimeBudgetResult",
     "VerdictMatch",
     "VerdictParseFailure",
     "__version__",
     "create_stable_id",
     "drop_known_broken",
+    "exec_with_time_budget",
     "filter_duplicate_ids",
     "find_verdict",
     "load_csv_dataset",

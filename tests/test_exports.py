@@ -27,6 +27,8 @@ EXPORTS = {
     "parse_verdict": "scorers",
     "VERDICT_LABEL": "scorers",
     "verdict_instruction": "scorers",
+    "TimeBudgetResult": "time_budget",
+    "exec_with_time_budget": "time_budget",
 }
 
 

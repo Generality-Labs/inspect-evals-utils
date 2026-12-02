@@ -38,6 +38,12 @@ still running this long after it means the sandbox stalled.
 # Both ``wait``s send stderr to /dev/null because a shell reaping a killed job
 # reports it there ("Killed" in dash and ash, "Killed: 9" in bash 3.2), which
 # would land in the program's stderr.
+# When the program ends first, the wrapper sends the watchdog TERM, and the
+# watchdog kills its ``sleep``, which would otherwise outlive it until the
+# budget passed. ``stop`` covers a TERM that arrives before ``sleeper`` is set.
+# bash 3.2 can still run the trap only after ``wait`` returns, so there the
+# wrapper sometimes waits out the budget before reporting (2 runs in 4,000 on
+# macOS); the report is unchanged.
 _WRAPPER = """\
 marker=$1; budget=$2; shift 2
 started=$(date +%s) || exit 1
@@ -45,10 +51,17 @@ exec 3<&0
 if command -v setsid >/dev/null 2>&1; then setsid "$@" <&3 & else "$@" <&3 & fi
 program=$!
 exec 3<&-
-( sleep "$budget"; kill -s KILL -- "-$program" 2>/dev/null; kill -s KILL "$program" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+(
+  stop=; sleeper=
+  trap 'stop=1; kill -s KILL "$sleeper"' TERM
+  sleep "$budget" & sleeper=$!
+  [ -n "$stop" ] || wait "$sleeper"
+  if [ -n "$stop" ]; then kill -s KILL "$sleeper"; exit 0; fi
+  kill -s KILL -- "-$program"; kill -s KILL "$program"
+) </dev/null >/dev/null 2>&1 &
 watchdog=$!
 wait "$program" 2>/dev/null; code=$?
-{ kill -s KILL "$watchdog"; wait "$watchdog"; } 2>/dev/null
+{ kill -s TERM "$watchdog"; wait "$watchdog"; } 2>/dev/null
 printf '\\n%s rc=%s elapsed=%s\\n' "$marker" "$code" "$(( $(date +%s) - started ))" >&2
 exit 0
 """

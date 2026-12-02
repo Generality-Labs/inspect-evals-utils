@@ -195,6 +195,15 @@ FIND_LEFTOVER_CHILD = [
     'for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f" 2>/dev/null | grep "sleep 6[1]"; done; true',
 ]
 
+LONG_BUDGET = 59
+
+# Prints a line for every watchdog still sleeping out LONG_BUDGET.
+FIND_LEFTOVER_WATCHDOG = [
+    "sh",
+    "-c",
+    'for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f" 2>/dev/null | grep "sleep 5[9]"; done; true',
+]
+
 PROGRAMS: dict[str, list[str]] = {
     "exits_zero": ["sh", "-c", "echo out; exit 0"],
     "exits_three": ["sh", "-c", "echo err >&2; exit 3"],
@@ -228,9 +237,17 @@ def run_programs() -> Solver:
         leftover = await sandbox().exec(FIND_LEFTOVER_CHILD)
         state.metadata["leftover_child"] = leftover.stdout
         state.metadata["outcomes"] = outcomes
+        state.metadata["leftover_watchdog"] = await quick_run_leftover_watchdog()
         return state
 
     return solve
+
+
+async def quick_run_leftover_watchdog() -> str:
+    """Run a quick program under a long budget, then list any watchdog ``sleep`` still running."""
+    await exec_with_time_budget(["true"], budget=LONG_BUDGET)
+    leftover = await sandbox().exec(FIND_LEFTOVER_WATCHDOG)
+    return leftover.stdout
 
 
 @pytest.mark.docker
@@ -276,6 +293,7 @@ def test_the_wrapper_reports_the_same_outcomes_on_every_image(image: str, tmp_pa
     assert verdict("reads_stdin") == (0, False)
     assert outcomes["reads_stdin"]["stdout"] == "from stdin"
     assert verdict("is_not_a_command") == (127, False)
+    assert log.samples[0].metadata["leftover_watchdog"] == ""
 
 
 # =============================================================================

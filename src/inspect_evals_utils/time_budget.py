@@ -35,6 +35,9 @@ still running this long after it means the sandbox stalled.
 # carries stdin, which a shell otherwise takes away from a background command.
 # Elapsed time is measured here, not on the host, and the report goes last on
 # stderr, where it survives the sandbox keeping only the tail of long output.
+# Both ``wait``s send stderr to /dev/null because a shell reaping a killed job
+# reports it there ("Killed" in dash and ash, "Killed: 9" in bash 3.2), which
+# would land in the program's stderr.
 _WRAPPER = """\
 marker=$1; budget=$2; shift 2
 started=$(date +%s) || exit 1
@@ -44,8 +47,8 @@ program=$!
 exec 3<&-
 ( sleep "$budget"; kill -s KILL -- "-$program" 2>/dev/null; kill -s KILL "$program" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
 watchdog=$!
-wait "$program"; code=$?
-kill -s KILL "$watchdog" 2>/dev/null
+wait "$program" 2>/dev/null; code=$?
+{ kill -s KILL "$watchdog"; wait "$watchdog"; } 2>/dev/null
 printf '\\n%s rc=%s elapsed=%s\\n' "$marker" "$code" "$(( $(date +%s) - started ))" >&2
 exit 0
 """

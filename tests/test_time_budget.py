@@ -6,6 +6,7 @@ exit code and an elapsed time on stderr, as the real wrapper does. The docker
 tests at the bottom run the real wrapper on images whose shells differ.
 """
 
+import sys
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -267,6 +268,7 @@ def test_the_wrapper_reports_the_same_outcomes_on_every_image(image: str, tmp_pa
     assert verdict("exits_124") == (124, False)
     assert verdict("finishes_just_inside") == (5, False)
     assert verdict("loops") == (137, True)
+    assert outcomes["loops"]["stderr"] == ""
     assert verdict("loops_ignoring_sigterm") == (137, True)
     assert verdict("leaves_a_child_behind") == (137, True)
     assert log.samples[0].metadata["leftover_child"] == ""
@@ -274,3 +276,32 @@ def test_the_wrapper_reports_the_same_outcomes_on_every_image(image: str, tmp_pa
     assert verdict("reads_stdin") == (0, False)
     assert outcomes["reads_stdin"]["stdout"] == "from stdin"
     assert verdict("is_not_a_command") == (127, False)
+
+
+# =============================================================================
+# The real wrapper on the local sandbox, whose `sh` is the host's: dash on
+# Linux CI, bash 3.2 on macOS.
+# =============================================================================
+
+
+@solver
+def overrun_locally() -> Solver:
+    async def solve(state: TaskState, generate: Generate) -> TaskState:
+        loop = await exec_with_time_budget(["sh", "-c", "while :; do :; done"], budget=1)
+        state.metadata["loop"] = (loop.returncode, loop.overran, loop.stderr)
+        return state
+
+    return solve
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX sh")
+def test_an_overrun_on_the_local_sandbox_leaves_the_programs_stderr_clean(
+    tmp_path: Path,
+) -> None:
+    task = Task(dataset=[Sample(input="run")], solver=overrun_locally(), sandbox="local")
+
+    [log] = eval(task, model="mockllm/model", log_dir=str(tmp_path / "logs"))
+
+    assert log.status == "success", log.error
+    assert log.samples is not None
+    assert log.samples[0].metadata["loop"] == [137, True, ""]
